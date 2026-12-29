@@ -1,0 +1,30 @@
+name: haxhealth_apex_rep
+description: HaxHealth x Apex Rep v6.0 — Native Flutter fitness OS with Front & Back 3D Bodybuilder Anatomy Map, App Logo, 14 Embedded Fit'distance YouTube Workouts, FitDistance 400m Lap Tracker, 1,190 Tamil/Indian Foods, USDA FDC (CC0) & Open Food Facts (ODbL).
+publish_to: 'none'
+version: 6.0.0+1
+
+environment:
+  sdk: '>=3.3.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  shared_preferences: ^2.3.2
+  pedometer: ^4.0.2
+  intl: ^0.19.0
+  http: ^1.2.2
+  webview_flutter: ^4.8.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/data/foods.json
+    - assets/data/exercises.json
+    - assets/images/anatomy_front.jpg
+    - assets/images/anatomy_back.jpg
+    - assets/images/app_logo.png
