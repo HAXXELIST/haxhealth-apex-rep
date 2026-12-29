@@ -1,0 +1,144 @@
+name: Build HaxHealth Apex Rep APK
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Auto-organize flat files & auto-fix known Dart typos
+        run: |
+          mkdir -p lib/models lib/services lib/state lib/widgets lib/screens assets/data assets/images test
+          move_if_root() {
+            if [ -f "$1" ] && [ ! -f "$2/$1" ]; then
+              mv "$1" "$2/$1"
+            fi
+          }
+          move_if_root main.dart lib
+          move_if_root food_item.dart lib/models
+          move_if_root exercise.dart lib/models
+          move_if_root user_profile.dart lib/models
+          move_if_root data_loader.dart lib/services
+          move_if_root nutrition_api_service.dart lib/services
+          move_if_root storage_service.dart lib/services
+          move_if_root step_service.dart lib/services
+          move_if_root app_state.dart lib/state
+          move_if_root activity_rings.dart lib/widgets
+          move_if_root macro_bar.dart lib/widgets
+          move_if_root youtube_embed_player.dart lib/widgets
+          move_if_root rest_timer_sheet.dart lib/widgets
+          move_if_root dashboard_screen.dart lib/screens
+          move_if_root anatomy_studio_screen.dart lib/screens
+          move_if_root distance_screen.dart lib/screens
+          move_if_root nutrition_screen.dart lib/screens
+          move_if_root profile_screen.dart lib/screens
+          move_if_root home_shell.dart lib/screens
+          move_if_root apex_rep_test.dart test
+          move_if_root foods.json assets/data
+          move_if_root exercises.json assets/data
+          move_if_root anatomy_front.jpg assets/images
+          move_if_root anatomy_back.jpg assets/images
+          move_if_root app_logo.png assets/images
+
+          python3 - << 'PY'
+          import os, re
+          a = "lib/screens/anatomy_studio_screen.dart"
+          if os.path.exists(a):
+              t = open(a, encoding="utf-8").read()
+              t = t.replace("'Multi-muscle Fit'distance videos'", '"Multi-muscle Fit\'distance videos"')
+              open(a, "w", encoding="utf-8").write(t)
+          r = "lib/widgets/activity_rings.dart"
+          if os.path.exists(r):
+              t = open(r, encoding="utf-8").read()
+              t = re.sub(r'\.withOpacity\(([^)]+)\)', r'.withValues(alpha: \1)', t)
+              open(r, "w", encoding="utf-8").write(t)
+          PY
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Set up Flutter 3.27.4
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.27.4'
+          channel: 'stable'
+          cache: true
+
+      - name: Generate Android Gradle project if missing
+        run: |
+          if [ ! -f "android/build.gradle" ] && [ ! -f "android/build.gradle.kts" ]; then
+            rm -rf /tmp/hax_scaffold
+            flutter create --org com.haxxel --project-name haxhealth_apex_rep --platforms android /tmp/hax_scaffold
+            cp -rn /tmp/hax_scaffold/android .
+            rm -rf /tmp/hax_scaffold
+          fi
+
+      - name: Inject permissions into AndroidManifest.xml
+        run: |
+          python3 - << 'PY'
+          import os
+          p = "android/app/src/main/AndroidManifest.xml"
+          if os.path.exists(p):
+              txt = open(p, encoding="utf-8").read()
+              for perm in [
+                  '<uses-permission android:name="android.permission.INTERNET" />',
+                  '<uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />',
+              ]:
+                  if perm not in txt:
+                      txt = txt.replace("<application", f"    {perm}\n    <application", 1)
+              open(p, "w", encoding="utf-8").write(txt)
+          PY
+
+      - name: Generate Android App Icons
+        run: |
+          python3 -m pip install --quiet pillow || true
+          python3 - << 'PY'
+          import os
+          try:
+              from PIL import Image
+              if os.path.exists("assets/images/app_logo.png"):
+                  logo = Image.open("assets/images/app_logo.png").convert("RGBA")
+                  for folder, sz in {"mipmap-mdpi":48,"mipmap-hdpi":72,"mipmap-xhdpi":96,"mipmap-xxhdpi":144,"mipmap-xxxhdpi":192}.items():
+                      d = os.path.join("android/app/src/main/res", folder)
+                      os.makedirs(d, exist_ok=True)
+                      logo.resize((sz, sz), Image.Resampling.LANCZOS).save(os.path.join(d, "ic_launcher.png"), "PNG")
+          except Exception as e:
+              print("Icon skip:", e)
+          PY
+
+      - name: Install Flutter packages
+        run: flutter pub get
+
+      - name: Analyze (non-blocking)
+        continue-on-error: true
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings
+
+      - name: Run unit tests
+        run: |
+          if [ -f "test/apex_rep_test.dart" ]; then
+            flutter test
+          else
+            echo "No test file, skipping."
+          fi
+
+      - name: Build Release APK
+        run: flutter build apk --release --no-tree-shake-icons
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: haxhealth-apex-rep-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
+          retention-days: 30
